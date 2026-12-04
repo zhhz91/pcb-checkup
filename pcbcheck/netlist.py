@@ -189,11 +189,23 @@ def _wait_pages(session_id: str, timeout_s: int = 90) -> None:
     raise CliError(f"{timeout_s}s 内没等到原理图页，工程可能没加载成功：请先在编辑器里打开一次该工程。")
 
 
+def close_session(session_id: str) -> None:
+    """关掉会话（无头模式跑完就关，不留后台进程）。"""
+    try:
+        _run_json(["session", "close", "--session", session_id, "--destroy"], timeout=60)
+    except Exception:  # pragma: no cover - 关不掉不影响结果
+        pass
+
+
 def load_netlist(project_path: str, headless: bool = True) -> Netlist:
     """打开工程并取回网表模型。"""
     session_id = open_project(project_path, headless=headless)
-    _wait_pages(session_id)
-    value = invoke(session_id, NETLIST_CODE)
+    try:
+        _wait_pages(session_id)
+        value = invoke(session_id, NETLIST_CODE)
+    finally:
+        if headless:
+            close_session(session_id)
     raw = (value or {}).get("jlc") or ""
     if not raw.strip():
         raise CliError(
