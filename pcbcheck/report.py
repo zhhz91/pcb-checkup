@@ -119,13 +119,19 @@ def render(
 """
 
 
-def render_json(netlist, issues: list[Issue]) -> str:
+def render_json(netlist, issues: list[Issue], explanations: dict | None = None) -> str:
+    rows = []
+    for index, issue in enumerate(issues):
+        row = issue.as_dict()
+        if explanations and index in explanations:
+            row["explain"] = explanations[index]
+        rows.append(row)
     return json.dumps(
         {
             "project": netlist.project,
             "components": len(netlist.components),
             "nets": len(netlist.nets),
-            "issues": [i.as_dict() for i in issues],
+            "issues": rows,
         },
         ensure_ascii=False,
         indent=2,

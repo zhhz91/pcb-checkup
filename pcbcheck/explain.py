@@ -34,7 +34,7 @@ class Provider:
 
 # 加一家新厂商 = 在这张表里加一行（都是 OpenAI 兼容协议）
 PROVIDERS: dict[str, Provider] = {
-    "deepseek": Provider("https://api.deepseek.com/v1", "deepseek-chat", "DEEPSEEK_API_KEY", "深度求索"),
+    "deepseek": Provider("https://api.deepseek.com/v1", "deepseek-flash", "DEEPSEEK_API_KEY", "深度求索"),
     "zhipu": Provider("https://open.bigmodel.cn/api/paas/v4", "glm-4-flash", "ZHIPU_API_KEY", "智谱"),
     "qwen": Provider("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "DASHSCOPE_API_KEY", "通义千问"),
     "openai": Provider("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY", "OpenAI"),

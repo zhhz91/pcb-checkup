@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         fh.write(htm)
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(render_json(netlist, issues))
+            fh.write(render_json(netlist, issues, explanations=explanations))
 
     print(f"器件 {len(netlist.components)} 颗 / 网络 {len(netlist.nets)} 个 / 引脚 {pin_count} 个")
     print(f"必须改 {counts[ERROR]} · 需要确认 {counts.get('warn', 0)} · 提示 {counts.get('info', 0)}")

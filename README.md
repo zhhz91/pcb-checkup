@@ -99,7 +99,9 @@ lceda-pro invoke --session <id> --ext-uuid eda --code "..."   # 调官方 API
 
 1. 网表、DRC、图元遍历这些画布接口，**必须先把文档打开并等待就绪**（`openDocument` + `waitForDocumentReady`），否则静默返回空字符串；
 2. `sch_Netlist.getNetlist()` 默认返回 JLCEDA JSON，连接关系在 `components[].pinInfoMap[].net` 里，**没有顶层 `nets` 字段**；
-3. 传 `'Protel2'` 会得到按网络分组的文本网表，两种格式字段集合不同，不能当同一种数据解析。
+3. 传 `'Protel2'` 会得到按网络分组的文本网表，两种格式字段集合不同，不能当同一种数据解析；
+4. `session list` 里**已关闭的会话仍然列着**，只按工程路径匹配会挑到死会话（报 `SESSION_CLOSED`）——要判 `status === "alive"`，最好直接用 `open` 返回的 `sessionId`；
+5. 无头会话刚 `open` 时**原理图页还没挂上**（先 `undefined` 再空数组，约 10 秒后才出现第一页），所以「等页面」要放在调用方（Python 侧轮询），不要靠渲染里的 `setTimeout` 循环。
 
 ## 目录
 
@@ -129,7 +131,7 @@ tools/
 
 | 厂商 | 环境变量 | 默认模型 |
 | --- | --- | --- |
-| deepseek | `DEEPSEEK_API_KEY` | deepseek-chat |
+| deepseek | `DEEPSEEK_API_KEY` | deepseek-flash |
 | zhipu | `ZHIPU_API_KEY` | glm-4-flash |
 | qwen | `DASHSCOPE_API_KEY` | qwen-plus |
 | openai | `OPENAI_API_KEY` | gpt-4o-mini |
@@ -139,9 +141,9 @@ tools/
 
 | 厂商 | 模型名称与版本 | 运行命令 | 测试样例 | 预期结果 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| 待接入 | — | `python -m unittest discover -s tests` | 30 个用例 | 30 passed，结论与关闭模型时逐条一致 | 未验证 |
+| 深度求索 | deepseek-flash（2026-12-04，官方 `https://api.deepseek.com` OpenAI 兼容接口） | `python -m pcbcheck 工程.eprj3 --explain deepseek:deepseek-flash --out report.html --json report.json` | 官方四层板参考工程 `prompt-badge-4layer.eprj3`（294 器件 / 74 网络 / 717 引脚） | 结论与不接模型时逐条一致（必须改 0 / 需确认 0 / 提示 3），3 条提示各给出一段「后果 + 改法」的中文解释 | ✅ 已通过（2026-12-04） |
 
-当前登记：**0 家**。上表只填实测通过的记录，不预先填写未跑通的厂商。
+当前登记：**1 家**（深度求索）。上表只填实测通过的记录，不预先填写未跑通的厂商。
 
 ## 状态
 
@@ -151,6 +153,6 @@ tools/
 - [x] HTML / JSON 报告
 - [x] 30 个测试（含 5 个真板故障注入、10 个模型层降级）
 - [x] 模型翻译层（5 家厂商已接通，未跑通不登记）
-- [ ] 第一家模型实测通过并登记
+- [x] 第一家模型实测通过并登记（深度求索 deepseek-flash，2026-12-04）
 - [ ] 一键定位：报告里点一下就跳到编辑器里那颗器件
 - [ ] 批量扫描：一次跑一整个目录的工程

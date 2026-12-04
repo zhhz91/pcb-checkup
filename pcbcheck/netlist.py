@@ -113,11 +113,17 @@ def open_project(project_path: str, headless: bool = True, wait_s: int = 120) ->
     if not os.path.exists(project_path):
         raise CliError(f"工程路径不存在：{project_path}")
 
-    _run(["open", "--path", project_path] + (["--headless"] if headless else []))
+    # open 会直接回 sessionId，先用它；拿不到再去会话表里找（只认还活着的）
+    opened = _run_json(["open", "--path", project_path] + (["--headless"] if headless else []))
+    sid = (opened.get("value") or {}).get("sessionId")
+    if sid:
+        return sid
     deadline = time.time() + wait_s
     while time.time() < deadline:
         sessions = _run_json(["session", "list"]).get("value") or []
         for s in sessions:
+            if s.get("status") != "alive":
+                continue
             if s.get("path") and os.path.normcase(os.path.abspath(s["path"])) == os.path.normcase(project_path):
                 return s["sessionId"]
         time.sleep(1)
@@ -168,9 +174,25 @@ def parse_jlc_netlist(payload: dict, project: str = "") -> Netlist:
     return netlist
 
 
+def _wait_pages(session_id: str, timeout_s: int = 90) -> None:
+    """等原理图页挂上来。
+
+    无头会话刚 open 时文档还没加载完，页面列表先是 undefined、再是空数组，
+    要 10 秒左右才出现第一页。等待必须放在 Python 这边（渲染里的定时器不可靠）。
+    """
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        count = invoke(session_id, "const p = await eda.dmt_Schematic.getAllSchematicPagesInfo(); return p ? p.length : 0;")
+        if count:
+            return
+        time.sleep(2)
+    raise CliError(f"{timeout_s}s 内没等到原理图页，工程可能没加载成功：请先在编辑器里打开一次该工程。")
+
+
 def load_netlist(project_path: str, headless: bool = True) -> Netlist:
     """打开工程并取回网表模型。"""
     session_id = open_project(project_path, headless=headless)
+    _wait_pages(session_id)
     value = invoke(session_id, NETLIST_CODE)
     raw = (value or {}).get("jlc") or ""
     if not raw.strip():
