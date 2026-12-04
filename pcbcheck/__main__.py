@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .explain import PROVIDERS, explain
 from .netlist import CliError, load_netlist
 from .report import render, render_json
 from .rules import ERROR, summarize, run_all
@@ -23,6 +24,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", dest="json_out", default="", help="同时导出一份 JSON 结果")
     p.add_argument("--visible", action="store_true", help="用可见窗口打开工程（默认无头）")
     p.add_argument("--quiet", action="store_true", help="只打印结论，不打印明细")
+    p.add_argument(
+        "--explain",
+        default="",
+        metavar="厂商[:模型]",
+        help=f"让大模型把结论翻译成人话，可写 {', '.join(PROVIDERS)}（默认不调用模型）",
+    )
+    p.add_argument("--timeout", type=float, default=60.0, help="单次模型调用超时秒数（默认 60）")
     return p
 
 
@@ -37,8 +45,18 @@ def main(argv: list[str] | None = None) -> int:
     issues = run_all(netlist)
     counts = summarize(issues)
     pin_count = sum(len(c.pins) for c in netlist.components.values())
+    explain_note = ""
+    explanations: dict[int, str] = {}
+    if args.explain:
+        try:
+            explanations, explain_note = explain(issues, args.explain, timeout=args.timeout)
+        except ValueError as exc:
+            print(f"[失败] {exc}", file=sys.stderr)
+            return 2
+        if explain_note:
+            print(f"模型解释：{explain_note}")
 
-    htm = render(netlist, issues)
+    htm = render(netlist, issues, explanations=explanations)
     with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(htm)
     if args.json_out:

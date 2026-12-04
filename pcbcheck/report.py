@@ -12,24 +12,32 @@ SEV_LABEL = {ERROR: "必须改", WARN: "需要确认", INFO: "提示"}
 SEV_COLOR = {ERROR: "#a8342a", WARN: "#a1740e", INFO: "#4a6b8a"}
 
 
-def _rows(issues: list[Issue]) -> str:
+def _rows(issues: list[Issue], explanations: dict[int, str] | None = None) -> str:
     if not issues:
         return '<tr><td colspan="5" class="empty">没有发现任何问题。</td></tr>'
+    explanations = explanations or {}
     out = []
-    for i in issues:
+    for idx, i in enumerate(issues):
         color = SEV_COLOR.get(i.severity, "#333")
         where = f"{i.designator}-{i.pin}" if i.designator and i.pin else (i.designator or i.net or "—")
+        said = explanations.get(idx, "")
+        said_html = f'<div class="explain">{html.escape(said)}</div>' if said else ""
         out.append(
             f'<tr><td><span class="sev" style="color:{color};border-color:{color}">{SEV_LABEL.get(i.severity, i.severity)}</span></td>'
             f'<td class="rule">{i.rule}</td>'
             f'<td class="where">{html.escape(where)}</td>'
-            f'<td class="msg">{html.escape(i.message)}<div class="hint">{html.escape(i.hint)}</div></td>'
+            f'<td class="msg">{html.escape(i.message)}<div class="hint">{html.escape(i.hint)}</div>{said_html}</td>'
             f'<td class="net">{html.escape(i.net or "—")}</td></tr>'
         )
     return "\n".join(out)
 
 
-def render(netlist, issues: list[Issue], title: str = "网表审查报告") -> str:
+def render(
+    netlist,
+    issues: list[Issue],
+    title: str = "网表审查报告",
+    explanations: dict[int, str] | None = None,
+) -> str:
     s = summarize(issues)
     project = netlist.project or "（未命名工程）"
     pin_count = sum(len(c.pins) for c in netlist.components.values())
@@ -68,6 +76,8 @@ def render(netlist, issues: list[Issue], title: str = "网表审查报告") -> s
   .rule {{ font-family: Consolas, monospace; color:#7a7464; font-size:12px; }}
   .where {{ font-family: Consolas, monospace; white-space:nowrap; }}
   .hint {{ font-size:12px; color:#7a7464; margin-top:3px; }}
+  .explain {{ font-size:13px; color:#2b2822; margin-top:7px; padding:8px 11px; background:#f4f1e8;
+              border-left:3px solid #2f6b4f; border-radius:3px; line-height:1.8; }}
   .net {{ font-family: Consolas, monospace; font-size:12px; color:#4a6b8a; }}
   .empty {{ text-align:center; color:#7a7464; padding:28px; }}
   footer {{ margin-top:26px; font-size:12px; color:#8a8474; }}
@@ -95,7 +105,7 @@ def render(netlist, issues: list[Issue], title: str = "网表审查报告") -> s
   <table>
     <thead><tr><th style="width:78px">级别</th><th style="width:52px">规则</th><th style="width:110px">位置</th><th>说明</th><th style="width:110px">网络</th></tr></thead>
     <tbody>
-{_rows(issues)}
+{_rows(issues, explanations)}
     </tbody>
   </table>
 

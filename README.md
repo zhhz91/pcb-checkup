@@ -50,7 +50,16 @@ pcbcheck 查的是**一份网表本身接得对不对**，回答的是「这样�
 
 ```bash
 # 需要：嘉立创EDA专业版 4.1.60 以上（实测 4.1.123）、Python 3.10+
+
+# 1) 只跑规则，不联网、不需要任何 Key
 python -m pcbcheck "路径/工程.eprj3" --out report.html
+
+# 2) 顺手让大模型把结论翻成人话（任选一家，Key 放环境变量）
+set DEEPSEEK_API_KEY=sk-xxxx            # PowerShell: $env:DEEPSEEK_API_KEY="sk-xxxx"
+python -m pcbcheck "路径/工程.eprj3" --out report.html --explain deepseek
+
+# 3) 换一家模型跑同一块板，结论必须一样
+python -m pcbcheck "路径/工程.eprj3" --out report-zhipu.html --explain zhipu
 ```
 
 输出：
@@ -71,10 +80,11 @@ python -m pcbcheck "路径/工程.eprj3" --out report.html
 python -m unittest discover -s tests -v
 ```
 
-19 个测试，分两类：
+30 个测试，分三类：
 
 - **不误报**：在官方参考板（四层、294 颗器件、717 只脚）上跑，必须 0 条 error；
-- **抓得住**：在真板上一次只改坏一处（拿掉接地、电源接错轨、拆断一根线、上拉失效、器件没连线），断言报出的是哪条规则、哪颗器件、哪只脚。
+- **抓得住**：在真板上一次只改坏一处（拿掉接地、电源接错轨、拆断一根线、上拉失效、器件没连线），断言报出的是哪条规则、哪颗器件、哪只脚；
+- **模型层不靠网络**：用一个本地假服务器冒充模型接口，验证三种降级情形——返回带 ```json 围栏能解析、返回乱码退回模板、没 Key 直接跳过。跑测试不需要任何 API Key，也不发真实请求。
 
 ## 数据从哪来
 
@@ -97,11 +107,13 @@ lceda-pro invoke --session <id> --ext-uuid eda --code "..."   # 调官方 API
 pcbcheck/
   netlist.py    读网表（CLI 调用 + 解析成模型）
   rules.py      检查规则 R1–R5
+  explain.py    模型翻译层（多厂商 + 降级模板）
   report.py     HTML / JSON 报告
   __main__.py   命令行入口
 tests/
   test_rules.py      每条规则的单元测试
   test_detection.py  真板故障注入
+  test_explain.py    模型层降级（假服务器，不联网）
   fixtures/          官方参考板的真实网表（精简）
 tools/
   make_fixture.py    从网表生成测试夹具
@@ -111,13 +123,25 @@ tools/
 
 规则引擎本身是确定性的（同样输入永远同样输出），模型只负责最后一段翻译：把「R1 · U5 没有接地」变成一段人话解释——为什么会坏、下单前怎么改。
 
+这也意味着**换模型只改变措辞，不改变结论**。工具的核心能力在代码里，不在提示词里——不是「支持 OpenAI 协议所以理论上兼容」，而是同一组测试在便宜的模型上跑出同一份判断。
+
+已内置的厂商（都是 OpenAI 兼容协议，加一家 = 在 `PROVIDERS` 里加一行）：
+
+| 厂商 | 环境变量 | 默认模型 |
+| --- | --- | --- |
+| deepseek | `DEEPSEEK_API_KEY` | deepseek-chat |
+| zhipu | `ZHIPU_API_KEY` | glm-4-flash |
+| qwen | `DASHSCOPE_API_KEY` | qwen-plus |
+| openai | `OPENAI_API_KEY` | gpt-4o-mini |
+| ollama（本地） | 不需要 Key | qwen2.5:7b |
+
 按赛事要求，每家厂商用**同一作品版本、同一组测试样例**验证，只统计实测通过的厂商：
 
 | 厂商 | 模型名称与版本 | 运行命令 | 测试样例 | 预期结果 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| 待接入 | — | — | `tests/test_rules.py` | 19 passed | 未验证 |
+| 待接入 | — | `python -m unittest discover -s tests` | 30 个用例 | 30 passed，结论与关闭模型时逐条一致 | 未验证 |
 
-当前登记：**0 家**。模型层尚未接入，上表在接入后逐家填实测记录（不预先填写未跑通的厂商）。
+当前登记：**0 家**。上表只填实测通过的记录，不预先填写未跑通的厂商。
 
 ## 状态
 
@@ -125,7 +149,8 @@ tools/
 - [x] 网表读取与模型化
 - [x] 规则 R1–R5
 - [x] HTML / JSON 报告
-- [x] 19 个测试（含 5 个真板故障注入）
-- [ ] 接入 LLM：把规则命中翻译成「为什么会坏 + 怎么改」的解释
+- [x] 30 个测试（含 5 个真板故障注入、10 个模型层降级）
+- [x] 模型翻译层（5 家厂商已接通，未跑通不登记）
+- [ ] 第一家模型实测通过并登记
 - [ ] 一键定位：报告里点一下就跳到编辑器里那颗器件
 - [ ] 批量扫描：一次跑一整个目录的工程
